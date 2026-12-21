@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import React, { useEffect, useState } from "react";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -7,6 +7,8 @@ import { BrowseGenresGrid } from "@/components/search/BrowseGenresGrid";
 import { RecentSearchesSection } from "@/components/search/RecentSearchesSection";
 import { SearchBar } from "@/components/search/SearchBar";
 import { SearchResultsView } from "@/components/search/SearchResultsView";
+import { searchMusic, PROVIDER_LABELS } from "@/services/musicApi";
+import type { Track } from "@/data/home";
 import { usePlayer } from "@/context/PlayerContext";
 import {
   SEARCH_DATA,
@@ -15,30 +17,49 @@ import {
 } from "@/data/search";
 import { colors, spacing, typography } from "@/theme/tokens";
 
+const FILTERS = [{ id: "all", label: "All" }, { id: "youtube", label: "YouTube" }, { id: "audius", label: "Audius" }, { id: "jamendo", label: "Jamendo" }];
+
 export default function SearchScreen() {
   const [query, setQuery] = useState("");
   const [recentItems, setRecentItems] = useState<RecentSearchItem[]>(
     SEARCH_DATA.recentSearches
   );
   const [selectedFilterId, setSelectedFilterId] = useState<string>(
-    SEARCH_DATA.resultFilters[0].id
+    "all"
   );
-  const { currentTrack, playTrack } = usePlayer();
-
+  const { currentTrack, playTrack, isPlaying, isLoading: playerLoading } = usePlayer();
+  const [results, setResults] = useState<Track[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [warning, setWarning] = useState<string | null>(null);
   const isSearching = query.trim().length > 0;
 
-  const filteredResults = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
-    if (!normalized) {
-      return [];
-    }
-    const matches = SEARCH_DATA.resultsCatalog.filter(
-      (track) =>
-        track.title.toLowerCase().includes(normalized) ||
-        track.artist.toLowerCase().includes(normalized)
-    );
-    return matches.length > 0 ? matches : SEARCH_DATA.resultsCatalog;
+  useEffect(() => {
+    setSelectedFilterId("all");
+    setResults([]);
+    setSearchError(null);
+    setWarning(null);
+    setLoading(!!query.trim());
+    if (!query.trim()) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      void searchMusic(query.trim(), controller.signal).then(({ tracks, providers }) => {
+        if (controller.signal.aborted) return;
+        setResults(tracks);
+        const missing = (Object.keys(PROVIDER_LABELS) as (keyof typeof PROVIDER_LABELS)[])
+          .filter((name) => providers[name] !== "ok").map((name) => PROVIDER_LABELS[name]);
+        if (missing.length) setWarning(`Unavailable: ${missing.join(", ")}. Showing other sources.`);
+      }).catch(() => {
+        if (!controller.signal.aborted) setSearchError("Unable to search. Check your backend connection and try again.");
+      }).finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    }, 400);
+    return () => { clearTimeout(timer); controller.abort(); };
   }, [query]);
+
+  const filteredResults = selectedFilterId === "all" ? results :
+    results.filter((track) => track.provider === selectedFilterId);
 
   const handleSelectRecent = (item: RecentSearchItem) => {
     setQuery(item.query);
@@ -100,14 +121,21 @@ export default function SearchScreen() {
           </View>
 
           {isSearching ? (
+            <>
+            {loading ? <ActivityIndicator color={colors.primary} accessibilityLabel="Searching songs" /> :
+            searchError ? <Text style={styles.status}>{searchError}</Text> : (
+            <>
+            {warning && <Text style={styles.status}>{warning}</Text>}
             <SearchResultsView
-              filters={SEARCH_DATA.resultFilters}
+              filters={FILTERS}
               selectedFilterId={selectedFilterId}
               onSelectFilter={setSelectedFilterId}
               results={filteredResults}
-              currentTrackId={currentTrack.id}
-              onSelectTrack={playTrack}
+              currentTrackId={isPlaying || playerLoading ? currentTrack.id : ""}
+              onSelectTrack={(track) => playTrack(track, filteredResults)}
             />
+            </>)}
+            </>
           ) : (
             <>
               <RecentSearchesSection
@@ -166,6 +194,7 @@ const styles = StyleSheet.create({
   headerResults: {
     gap: spacing.gutterMd,
   },
+  status: { ...typography.bodyMd, color: colors.onSurfaceVariant, paddingHorizontal: spacing.pageMargin },
   heading: {
     ...typography.displayLgMobile,
     color: colors.onSurface,

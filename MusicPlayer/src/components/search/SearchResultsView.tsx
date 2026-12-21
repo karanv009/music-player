@@ -4,6 +4,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { CategoryFilterBar } from "@/components/home/CategoryFilterBar";
 import type { Category, Track } from "@/data/home";
+import { PROVIDER_LABELS } from "@/services/musicApi";
 import { colors, radii, spacing, typography } from "@/theme/tokens";
 
 interface SearchResultsViewProps {
@@ -48,7 +49,7 @@ export function SearchResultsView({
                 <>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`${track.title} by ${track.artist}`}
+                    accessibilityLabel={`${track.title} by ${track.artist}${track.provider ? ` · ${PROVIDER_LABELS[track.provider]}` : ""}`}
                     onPress={() => onSelectTrack(track)}
                     style={({ pressed }) => [
                       styles.trackButton,
@@ -80,14 +81,14 @@ export function SearchResultsView({
                         </Text>
                       </View>
                       <Text style={styles.artist} numberOfLines={1}>
-                        {track.artist}
+                        {track.artist}{track.provider ? ` · ${PROVIDER_LABELS[track.provider]}` : ""}
                       </Text>
                     </View>
                   </Pressable>
 
                   <View style={styles.trailing}>
                     <Text style={styles.duration}>{track.duration}</Text>
-                    <Pressable
+                    {onPressMore && <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`More options for ${track.title}`}
                       onPress={() => onPressMore?.(track)}
@@ -101,7 +102,7 @@ export function SearchResultsView({
                         size={18}
                         color={colors.onSurfaceVariant}
                       />
-                    </Pressable>
+                    </Pressable>}
                   </View>
                 </>
               );

@@ -1,12 +1,14 @@
 import React from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import { usePlayer } from "@/context/PlayerContext";
 import { colors, radii, spacing, typography } from "@/theme/tokens";
 
 export function MiniPlayer() {
-  const { currentTrack, isPlaying, progress, togglePlayPause, nextTrack } =
+  const router = useRouter();
+  const { currentTrack, isPlaying, progress, isLoading, playbackError, togglePlayPause, nextTrack } =
     usePlayer();
 
   return (
@@ -18,7 +20,12 @@ export function MiniPlayer() {
         style={styles.card}
       >
         <View style={styles.contentRow}>
-          <View style={styles.trackInfo}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Open Now Playing for ${currentTrack.title}`}
+            onPress={() => router.push("/player")}
+            style={styles.trackInfo}
+          >
             <Image
               source={currentTrack.artwork}
               style={styles.artwork}
@@ -29,10 +36,10 @@ export function MiniPlayer() {
                 {currentTrack.title}
               </Text>
               <Text style={styles.artist} numberOfLines={1}>
-                {currentTrack.artist}
+                {isLoading ? "Loading audio…" : currentTrack.artist}
               </Text>
             </View>
-          </View>
+          </Pressable>
 
           <View style={styles.controls}>
             <Pressable
@@ -40,16 +47,17 @@ export function MiniPlayer() {
               accessibilityLabel={isPlaying ? "Pause" : "Play"}
               accessibilityState={{ selected: isPlaying }}
               onPress={togglePlayPause}
+              disabled={isLoading}
               style={({ pressed }) => [
                 styles.playButton,
                 pressed && styles.controlPressed,
               ]}
             >
-              <Ionicons
+              {isLoading ? <ActivityIndicator color={colors.onPrimaryContainer} /> : <Ionicons
                 name={isPlaying ? "pause" : "play"}
                 size={20}
                 color={colors.onPrimaryContainer}
-              />
+              />}
             </Pressable>
 
             <Pressable
@@ -66,6 +74,7 @@ export function MiniPlayer() {
           </View>
         </View>
 
+        {playbackError && <Text accessibilityLiveRegion="polite" style={styles.error}>{playbackError}</Text>}
         <View style={styles.progressTrack}>
           <View
             style={[
@@ -148,6 +157,7 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.95 }],
     backgroundColor: colors.surfaceContainerHighest,
   },
+  error: { ...typography.bodySm, color: colors.primary, paddingHorizontal: spacing.gutterMd, paddingBottom: spacing.gutterSm },
   progressTrack: {
     width: "100%",
     height: 2,
