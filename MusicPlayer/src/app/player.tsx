@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import {
+  ActivityIndicator,
   Image,
   Modal,
   Pressable,
@@ -18,6 +19,7 @@ import {
   usePlayer,
   type SleepTimerOption,
 } from "@/context/PlayerContext";
+import { TrackActionsSheet } from "@/components/TrackActionsSheet";
 import { colors, radii, spacing, typography } from "@/theme/tokens";
 
 function formatTime(sec: number): string {
@@ -39,6 +41,10 @@ export default function NowPlayingScreen() {
   const {
     queue,
     currentTrack,
+    hasTrack,
+    isLoading,
+    playbackError,
+    removeFromQueue,
     isPlaying,
     progress,
     elapsedSeconds,
@@ -81,6 +87,8 @@ export default function NowPlayingScreen() {
   const progressPct = `${Math.round(progress * 100)}%` as const;
   const remainingSeconds = Math.max(0, durationSeconds - elapsedSeconds);
   const isSleepActive = sleepTimer !== "Off";
+
+  if (!hasTrack) return <SafeAreaView style={styles.safeArea}><Pressable onPress={() => router.canGoBack() ? router.back() : router.replace("/tabs")}><Text style={{ color: colors.onSurface, padding: 24 }}>No song selected · Back</Text></Pressable></SafeAreaView>;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
@@ -159,52 +167,6 @@ export default function NowPlayingScreen() {
                 />
               </Pressable>
 
-              {moreMenuOpen && (
-                <View style={styles.moreMenu}>
-                  <Pressable
-                    onPress={() => setMoreMenuOpen(false)}
-                    style={({ pressed }) => [
-                      styles.moreMenuItem,
-                      pressed && styles.menuItemPressed,
-                    ]}
-                  >
-                    <Ionicons
-                      name="disc-outline"
-                      size={18}
-                      color={colors.onSurfaceVariant}
-                    />
-                    <Text style={styles.moreMenuText}>Go to album</Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => setMoreMenuOpen(false)}
-                    style={({ pressed }) => [
-                      styles.moreMenuItem,
-                      pressed && styles.menuItemPressed,
-                    ]}
-                  >
-                    <Ionicons
-                      name="person-outline"
-                      size={18}
-                      color={colors.onSurfaceVariant}
-                    />
-                    <Text style={styles.moreMenuText}>Go to artist</Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => setMoreMenuOpen(false)}
-                    style={({ pressed }) => [
-                      styles.moreMenuItem,
-                      pressed && styles.menuItemPressed,
-                    ]}
-                  >
-                    <Ionicons
-                      name="stats-chart"
-                      size={18}
-                      color={colors.onSurfaceVariant}
-                    />
-                    <Text style={styles.moreMenuText}>Lossless · 24-bit</Text>
-                  </Pressable>
-                </View>
-              )}
             </View>
           </View>
         </View>
@@ -243,7 +205,7 @@ export default function NowPlayingScreen() {
             </View>
 
             <Text style={styles.sleeveBottomTag} numberOfLines={1}>
-              {currentTrack.album ?? "Nocturne Sessions"}
+              {currentTrack.album ?? "Music"}
             </Text>
           </LinearGradient>
         </View>
@@ -285,6 +247,7 @@ export default function NowPlayingScreen() {
             </Pressable>
           </View>
 
+          {playbackError && <Text accessibilityLiveRegion="polite" style={{ color: colors.primary, fontSize: 12 }}>{playbackError} · Tap Play to retry.</Text>}
           {/* Interactive Progress Scrubber */}
           <View style={styles.scrubberBlock}>
             <Pressable
@@ -294,7 +257,7 @@ export default function NowPlayingScreen() {
               onPress={handleScrub}
               style={styles.scrubberHitArea}
             >
-              <View style={styles.scrubberTrack}>
+              <View pointerEvents="none" style={styles.scrubberTrack}>
                 <LinearGradient
                   colors={["#9C2B42", colors.primary]}
                   start={{ x: 0, y: 0.5 }}
@@ -354,17 +317,18 @@ export default function NowPlayingScreen() {
               accessibilityRole="button"
               accessibilityLabel={isPlaying ? "Pause" : "Play"}
               onPress={togglePlayPause}
+              disabled={isLoading}
               style={({ pressed }) => [
                 styles.playPauseButton,
                 pressed && styles.playPausePressed,
               ]}
             >
-              <Ionicons
+              {isLoading ? <ActivityIndicator color={colors.surface} /> : <Ionicons
                 name={isPlaying ? "pause" : "play"}
                 size={32}
                 color={colors.surface}
                 style={!isPlaying ? styles.playIconOffset : undefined}
-              />
+              />}
             </Pressable>
 
             <Pressable
@@ -455,6 +419,7 @@ export default function NowPlayingScreen() {
         </View>
       </View>
 
+      <TrackActionsSheet track={moreMenuOpen ? currentTrack : null} onClose={() => setMoreMenuOpen(false)} />
       {/* Sleep Timer Sheet */}
       <Modal
         visible={sleepSheetOpen}
@@ -553,14 +518,15 @@ export default function NowPlayingScreen() {
               {queue.map((track) => {
                 const active = track.id === currentTrack.id;
                 return (
+                  <View key={track.id} style={{ flexDirection: "row", alignItems: "center" }}>
                   <Pressable
-                    key={track.id}
                     onPress={() => {
                       playTrack(track);
                       setQueueSheetOpen(false);
                     }}
                     style={({ pressed }) => [
                       styles.queueRow,
+                      { flex: 1 },
                       active && styles.queueRowActive,
                       pressed && styles.menuItemPressed,
                     ]}
@@ -586,6 +552,8 @@ export default function NowPlayingScreen() {
                     </View>
                     <Text style={styles.queueDuration}>{track.duration}</Text>
                   </Pressable>
+                  {!active && <Pressable accessibilityLabel={"Remove " + track.title + " from queue"} onPress={() => removeFromQueue(track.id)} style={{ padding: 12 }}><Ionicons name="close" size={20} color={colors.onSurfaceVariant} /></Pressable>}
+                  </View>
                 );
               })}
             </ScrollView>

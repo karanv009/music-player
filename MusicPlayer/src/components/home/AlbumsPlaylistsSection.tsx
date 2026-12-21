@@ -15,7 +15,7 @@ export function AlbumsPlaylistsSection({
   return (
     <View style={styles.section}>
       <View style={styles.headerRow}>
-        <Text style={styles.heading}>Albums & playlists</Text>
+        <Text style={styles.heading}>Your playlists</Text>
       </View>
 
       <ScrollView

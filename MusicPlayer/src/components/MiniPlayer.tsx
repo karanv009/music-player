@@ -8,8 +8,10 @@ import { colors, radii, spacing, typography } from "@/theme/tokens";
 
 export function MiniPlayer() {
   const router = useRouter();
-  const { currentTrack, isPlaying, progress, isLoading, playbackError, togglePlayPause, nextTrack } =
+  const { currentTrack, hasTrack, isPlaying, progress, isLoading, playbackError, togglePlayPause, nextTrack } =
     usePlayer();
+
+  if (!hasTrack) return null;
 
   return (
     <View style={styles.wrapper} pointerEvents="box-none">

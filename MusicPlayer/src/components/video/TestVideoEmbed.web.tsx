@@ -11,7 +11,7 @@ export default function TestVideoEmbed({
   onError,
 }: TestVideoEmbedProps) {
   return createElement("iframe", {
-    title: "YouTube video test",
+    title: "YouTube video",
     width,
     height,
     src: `https://www.youtube.com/embed/${encodeURIComponent(videoId)}`,

@@ -37,7 +37,7 @@ export function HomeHeader({
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Profile"
+          accessibilityLabel="Open library"
           onPress={onPressProfile}
           style={({ pressed }) => [
             styles.avatarButton,

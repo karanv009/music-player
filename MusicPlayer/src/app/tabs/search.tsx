@@ -9,6 +9,8 @@ import { SearchBar } from "@/components/search/SearchBar";
 import { SearchResultsView } from "@/components/search/SearchResultsView";
 import { searchMusic, PROVIDER_LABELS } from "@/services/musicApi";
 import type { Track } from "@/data/home";
+import { useLibrary } from "@/context/LibraryContext";
+import { openVideo, TrackActionsSheet } from "@/components/TrackActionsSheet";
 import { usePlayer } from "@/context/PlayerContext";
 import {
   SEARCH_DATA,
@@ -21,9 +23,9 @@ const FILTERS = [{ id: "all", label: "All" }, { id: "youtube", label: "YouTube" 
 
 export default function SearchScreen() {
   const [query, setQuery] = useState("");
-  const [recentItems, setRecentItems] = useState<RecentSearchItem[]>(
-    SEARCH_DATA.recentSearches
-  );
+  const { searches, recordSearch, removeSearch, clearSearches } = useLibrary();
+  const recentItems: RecentSearchItem[] = searches.map((q) => ({ id: q, title: q, query: q, subtitle: "Search", isArtist: false, artwork: require("@/assets/images/stitch/artwork_2.jpg") }));
+  const [options, setOptions] = useState<Track | null>(null);
   const [selectedFilterId, setSelectedFilterId] = useState<string>(
     "all"
   );
@@ -35,17 +37,13 @@ export default function SearchScreen() {
   const isSearching = query.trim().length > 0;
 
   useEffect(() => {
-    setSelectedFilterId("all");
-    setResults([]);
-    setSearchError(null);
-    setWarning(null);
-    setLoading(!!query.trim());
     if (!query.trim()) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
       void searchMusic(query.trim(), controller.signal).then(({ tracks, providers }) => {
         if (controller.signal.aborted) return;
         setResults(tracks);
+        if (tracks.length) recordSearch(query.trim());
         const missing = (Object.keys(PROVIDER_LABELS) as (keyof typeof PROVIDER_LABELS)[])
           .filter((name) => providers[name] !== "ok").map((name) => PROVIDER_LABELS[name]);
         if (missing.length) setWarning(`Unavailable: ${missing.join(", ")}. Showing other sources.`);
@@ -56,25 +54,30 @@ export default function SearchScreen() {
       });
     }, 400);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [query]);
+  }, [query, recordSearch]);
+
+  const changeQuery = (value: string) => {
+    if (value === query) return;
+    setQuery(value); setSelectedFilterId("all"); setResults([]); setSearchError(null); setWarning(null); setLoading(Boolean(value.trim()));
+  };
 
   const filteredResults = selectedFilterId === "all" ? results :
     results.filter((track) => track.provider === selectedFilterId);
 
   const handleSelectRecent = (item: RecentSearchItem) => {
-    setQuery(item.query);
+    changeQuery(item.query);
   };
 
   const handleRemoveRecent = (id: string) => {
-    setRecentItems((prev) => prev.filter((item) => item.id !== id));
+    removeSearch(id);
   };
 
   const handleClearAllRecent = () => {
-    setRecentItems([]);
+    clearSearches();
   };
 
   const handleSelectGenre = (genre: GenreMoodItem) => {
-    setQuery(genre.title);
+    changeQuery(genre.title);
   };
 
   return (
@@ -114,8 +117,8 @@ export default function SearchScreen() {
 
             <SearchBar
               value={query}
-              onChangeText={setQuery}
-              onClear={() => setQuery("")}
+              onChangeText={changeQuery}
+              onClear={() => changeQuery("")}
               active={isSearching}
             />
           </View>
@@ -132,7 +135,8 @@ export default function SearchScreen() {
               onSelectFilter={setSelectedFilterId}
               results={filteredResults}
               currentTrackId={isPlaying || playerLoading ? currentTrack.id : ""}
-              onSelectTrack={(track) => playTrack(track, filteredResults)}
+              onSelectTrack={(track) => track.provider === "youtube" ? openVideo(track) : playTrack(track, filteredResults)}
+              onPressMore={setOptions}
             />
             </>)}
             </>
@@ -153,6 +157,7 @@ export default function SearchScreen() {
           )}
         </ScrollView>
       </View>
+      <TrackActionsSheet track={options} onClose={() => setOptions(null)} />
     </SafeAreaView>
   );
 }

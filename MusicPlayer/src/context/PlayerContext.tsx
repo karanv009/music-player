@@ -1,371 +1,217 @@
-import React, {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import { Platform } from "react-native";
-import {
-  setAudioModeAsync,
-  useAudioPlayer,
-  useAudioPlayerStatus,
-  type AudioPlayer,
-} from "expo-audio";
-import { HOME_FEED, type Track } from "@/data/home";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { AppState, Platform } from "react-native";
+import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, type AudioPlayer } from "expo-audio";
+import { type Track } from "@/data/home";
+import { isAudioTrack, useLibrary } from "@/context/LibraryContext";
 import { resolveStream } from "@/services/musicApi";
 
 export type RepeatMode = "off" | "all" | "one";
 export type SleepTimerOption = "Off" | "15m" | "30m" | "45m" | "Track";
-
-export interface QueueTrack extends Track {
-  album?: string;
-  durationSeconds: number;
+export interface QueueTrack extends Track { album?: string; durationSeconds: number; }
+function durationOf(duration: string) {
+  const values = duration.split(":").map(Number);
+  return values.length === 2 && values.every(Number.isFinite) ? values[0] * 60 + values[1] : 0;
 }
-
-function parseDurationSeconds(duration: string): number {
-  const parts = duration.split(":").map(Number);
-  if (parts.length === 2 && !Number.isNaN(parts[0]) && !Number.isNaN(parts[1])) {
-    return parts[0] * 60 + parts[1];
-  }
-  return 240;
-}
-
 function toQueueTrack(track: Track): QueueTrack {
-  return {
-    ...track,
-    album: "Nocturne Sessions",
-    durationSeconds: parseDurationSeconds(track.duration),
-  };
+  return { ...track, album: track.provider === "audius" ? "Audius" : track.provider === "jamendo" ? "Jamendo" : undefined, durationSeconds: durationOf(track.duration) };
 }
-
-const DEFAULT_QUEUE: QueueTrack[] = [
-  { ...HOME_FEED.recentlyPlayed[0], album: "Nocturne Sessions", durationSeconds: 252 },
-  { ...HOME_FEED.recentlyPlayed[1], album: "Sunlit Form", durationSeconds: 234 },
-  { ...HOME_FEED.recentlyPlayed[2], album: "Warm Refraction", durationSeconds: 288 },
-  { ...HOME_FEED.recentlyPlayed[3], album: "Amber Drift", durationSeconds: 218 },
-  { ...HOME_FEED.trendingSpotlight, album: "Monolith", durationSeconds: 282 },
-  ...HOME_FEED.recommendedSongs.map((t) => ({
-    ...t,
-    album: "Late Night Analog",
-    durationSeconds: parseDurationSeconds(t.duration),
-  })),
-];
-
-interface PlayerContextValue {
-  queue: QueueTrack[];
-  currentTrack: QueueTrack;
-  isPlaying: boolean;
-  isLoading: boolean;
-  playbackError: string | null;
-  progress: number;
-  elapsedSeconds: number;
-  durationSeconds: number;
-  isShuffle: boolean;
-  repeatMode: RepeatMode;
-  sleepTimer: SleepTimerOption;
-  isCurrentFavorite: boolean;
-  playTrack: (track: Track, nextQueue?: Track[]) => void;
-  togglePlayPause: () => void;
-  nextTrack: () => void;
-  prevTrack: () => void;
-  seekToRatio: (ratio: number) => void;
-  toggleShuffle: () => void;
-  cycleRepeatMode: () => void;
-  toggleFavorite: () => void;
-  setSleepTimer: (option: SleepTimerOption) => void;
-}
-
-const PlayerContext = createContext<PlayerContextValue | null>(null);
-
-interface AudioSnapshot {
-  playing: boolean;
-  currentTime: number;
-  duration: number;
-}
-
-const INITIAL_AUDIO_SNAPSHOT: AudioSnapshot = {
-  playing: false,
-  currentTime: 0,
-  duration: 0,
+const EMPTY_TRACK: QueueTrack = {
+  id: "none", title: "Nothing playing", artist: "Choose a song", duration: "0:00",
+  durationSeconds: 0, artwork: require("@/assets/images/stitch/artwork_2.jpg"),
 };
-
-function AudioPlayerBridge({
-  playerRef,
-  onStatus,
-}: {
-  playerRef: React.MutableRefObject<AudioPlayer | null>;
-  onStatus: (snapshot: AudioSnapshot) => void;
-}) {
+type Snapshot = { playing: boolean; currentTime: number; duration: number; finished: boolean; error: string | null; loaded: boolean; buffering: boolean; };
+const EMPTY_STATUS: Snapshot = { playing: false, currentTime: 0, duration: 0, finished: false, error: null, loaded: false, buffering: false };
+interface PlayerContextValue {
+  queue: QueueTrack[]; currentTrack: QueueTrack; hasTrack: boolean; isPlaying: boolean; isLoading: boolean;
+  playbackError: string | null; progress: number; elapsedSeconds: number; durationSeconds: number;
+  isShuffle: boolean; repeatMode: RepeatMode; sleepTimer: SleepTimerOption; isCurrentFavorite: boolean;
+  playTrack: (track: Track, queue?: Track[]) => void;
+  togglePlayPause: () => void; pausePlayback: () => void; nextTrack: () => void; prevTrack: () => void;
+  seekToRatio: (ratio: number) => void; toggleShuffle: () => void; cycleRepeatMode: () => void;
+  toggleFavorite: () => void; setSleepTimer: (option: SleepTimerOption) => void;
+  playNext: (track: Track) => void; addToQueue: (track: Track) => void; removeFromQueue: (id: string) => void;
+}
+const PlayerContext = createContext<PlayerContextValue | null>(null);
+const subscribe = () => () => {};
+const clientSnapshot = () => true;
+const serverSnapshot = () => false;
+function AudioBridge({ playerRef, onStatus }: { playerRef: React.MutableRefObject<AudioPlayer | null>; onStatus: (s: Snapshot) => void }) {
   const player = useAudioPlayer(null, { updateInterval: 500 });
   const status = useAudioPlayerStatus(player);
-
+  useEffect(() => { playerRef.current = player; return () => { playerRef.current = null; }; }, [player, playerRef]);
   useEffect(() => {
-    playerRef.current = player;
-    return () => {
-      playerRef.current = null;
-    };
-  }, [player, playerRef]);
-
-  useEffect(() => {
-    setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
+    void setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: "doNotMix" }).catch((e) => console.warn("Audio mode", e));
   }, []);
-
   useEffect(() => {
-    onStatus({
-      playing: Boolean(status.playing),
-      currentTime: Number.isFinite(status.currentTime) ? status.currentTime : 0,
-      duration: Number.isFinite(status.duration) ? status.duration : 0,
-    });
-  }, [status.playing, status.currentTime, status.duration, onStatus]);
-
+    onStatus({ playing: Boolean(status.playing), currentTime: Number.isFinite(status.currentTime) ? status.currentTime : 0,
+      duration: Number.isFinite(status.duration) ? status.duration : 0, finished: status.didJustFinish,
+      error: status.error, loaded: status.isLoaded, buffering: status.isBuffering });
+  }, [onStatus, status.playing, status.currentTime, status.duration, status.didJustFinish, status.error, status.isLoaded, status.isBuffering]);
   return null;
 }
 
-export function PlayerProvider({ children }: { children: React.ReactNode }) {
+export function PlayerProvider({ children }: { children: ReactNode }) {
+  const client = useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot);
+  const { favorites, toggleFavorite: saveFavorite, recordPlayed } = useLibrary();
   const playerRef = useRef<AudioPlayer | null>(null);
-  const [canMountAudio, setCanMountAudio] = useState<boolean>(
-    Platform.OS !== "web"
-  );
-  const [audioStatus, setAudioStatus] = useState<AudioSnapshot>(
-    INITIAL_AUDIO_SNAPSHOT
-  );
+  const controllerRef = useRef<AbortController | null>(null);
+  const loadedTrack = useRef<string | null>(null);
+  const recordedTrack = useRef<string | null>(null);
+  const finishHandled = useRef(false);
+  const deadline = useRef<number | null>(null);
+  const [loadedId, setLoadedId] = useState<string | null>(null);
+  const [queue, setQueue] = useState<QueueTrack[]>([]);
+  const [currentTrack, setCurrentTrack] = useState<QueueTrack>(EMPTY_TRACK);
+  const [status, setStatus] = useState<Snapshot>(EMPTY_STATUS);
+  const [isLoading, setLoading] = useState(false);
+  const [playbackError, setError] = useState<string | null>(null);
+  const [isShuffle, setShuffle] = useState(false);
+  const [repeatMode, setRepeat] = useState<RepeatMode>("off");
+  const [sleepTimer, setSleep] = useState<SleepTimerOption>("Off");
+  const hasTrack = currentTrack.id !== "none";
+  const onStatus = useCallback((snapshot: Snapshot) => setStatus(snapshot), []);
+  useEffect(() => () => controllerRef.current?.abort(), []);
 
-  const [queue, setQueue] = useState<QueueTrack[]>(DEFAULT_QUEUE);
-  const [currentTrack, setCurrentTrack] = useState<QueueTrack>(DEFAULT_QUEUE[0]);
-  const [isPlayingDemo, setIsPlayingDemo] = useState<boolean>(true);
-  const [demoElapsed, setDemoElapsed] = useState<number>(42);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [playbackError, setPlaybackError] = useState<string | null>(null);
-  const [isShuffle, setIsShuffle] = useState<boolean>(false);
-  const [repeatMode, setRepeatMode] = useState<RepeatMode>("off");
-  const [sleepTimer, setSleepTimer] = useState<SleepTimerOption>("Off");
-  const [favoriteIds, setFavoriteIds] = useState<Record<string, boolean>>({
-    [DEFAULT_QUEUE[0].id]: true,
-  });
-
-  const abortRef = useRef<AbortController | null>(null);
-  const hasRealAudio = Boolean(currentTrack.provider && currentTrack.providerId);
-
-  useEffect(() => {
-    if (Platform.OS === "web") {
-      setCanMountAudio(true);
-    }
+  const pausePlayback = useCallback(() => {
+    controllerRef.current?.abort();
+    controllerRef.current = null;
+    setLoading(false);
+    try { playerRef.current?.pause(); } catch { /* player not ready */ }
   }, []);
-
-  useEffect(() => {
-    return () => {
-      abortRef.current?.abort();
-    };
-  }, []);
-
-  const handleAudioStatus = useCallback((snapshot: AudioSnapshot) => {
-    setAudioStatus((prev) =>
-      prev.playing === snapshot.playing &&
-      prev.currentTime === snapshot.currentTime &&
-      prev.duration === snapshot.duration
-        ? prev
-        : snapshot
-    );
-  }, []);
-
-  const startTrack = useCallback(async (track: Track, nextQueue?: Track[]) => {
-    abortRef.current?.abort();
-    const queueTrack = toQueueTrack(track);
-    setCurrentTrack(queueTrack);
-    if (nextQueue && nextQueue.length > 0) {
-      setQueue(nextQueue.map(toQueueTrack));
-    }
-    setPlaybackError(null);
-    setDemoElapsed(0);
-
-    if (!track.provider || !track.providerId) {
-      try {
-        playerRef.current?.pause();
-      } catch {
-        // Ignore if no media is loaded
-      }
-      setIsLoading(false);
-      setIsPlayingDemo(true);
-      return;
-    }
-
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setIsLoading(true);
+  const start = useCallback(async (track: Track, nextQueue?: Track[]) => {
+    if (!isAudioTrack(track)) { setError("Use Videos for YouTube results."); return; }
+    pausePlayback();
+    loadedTrack.current = null; setLoadedId(null);
+    recordedTrack.current = null;
+    finishHandled.current = false;
+    setStatus(EMPTY_STATUS); setCurrentTrack(toQueueTrack(track)); setError(null);
+    const tracks = (nextQueue ?? [track]).filter(isAudioTrack);
+    if (nextQueue) {
+      const unique = [...new Map([track, ...tracks].map((t) => [t.id, t])).values()];
+      // Preserve the caller's list order when it already contains the selected track.
+      const order = tracks.some((t) => t.id === track.id) ? [...new Map(tracks.map((t) => [t.id, t])).values()] : unique;
+      setQueue(order.map(toQueueTrack));
+    } else setQueue((old) => old.some((t) => t.id === track.id) ? old : [toQueueTrack(track), ...old]);
+    const controller = new AbortController(); controllerRef.current = controller;
+    setLoading(true);
     try {
-      const audioUrl = await resolveStream(track, controller.signal);
+      const url = await resolveStream(track, controller.signal);
       if (controller.signal.aborted) return;
       const player = playerRef.current;
-      if (!player) {
-        setPlaybackError("Audio player is not ready yet.");
-        return;
+      if (!player) throw new Error("Audio player is not ready. Tap Play to retry.");
+      player.replace({ uri: url });
+      loadedTrack.current = track.id; setLoadedId(track.id);
+      if (Platform.OS !== "web") {
+        try { player.setActiveForLockScreen(true, {
+          title: track.title, artist: track.artist,
+          ...(typeof track.artwork === "object" ? { artworkUrl: track.artwork.uri } : {}),
+        }); } catch (e) { console.warn("Lock screen controls unavailable", e); }
       }
-      player.replace({ uri: audioUrl });
       player.play();
-    } catch (err) {
-      if (controller.signal.aborted) return;
-      setPlaybackError(
-        err instanceof Error ? err.message : "Failed to load audio stream"
-      );
-    } finally {
-      if (!controller.signal.aborted) {
-        setIsLoading(false);
-      }
-    }
-  }, []);
-
-  const isPlaying = hasRealAudio ? audioStatus.playing : isPlayingDemo;
-  const durationSeconds =
-    hasRealAudio &&
-    Number.isFinite(audioStatus.duration) &&
-    audioStatus.duration > 0
-      ? audioStatus.duration
-      : currentTrack.durationSeconds;
-  const elapsedSeconds =
-    hasRealAudio && Number.isFinite(audioStatus.currentTime)
-      ? audioStatus.currentTime
-      : demoElapsed;
-  const progress =
-    Number.isFinite(durationSeconds) && durationSeconds > 0
-      ? Math.min(1, Math.max(0, elapsedSeconds / durationSeconds))
-      : 0;
-
+    } catch (e) {
+      if (!controller.signal.aborted) { loadedTrack.current = null; setLoadedId(null); setError(e instanceof Error ? e.message : "Unable to play this song"); }
+    } finally { if (!controller.signal.aborted) setLoading(false); }
+  }, [pausePlayback]);
+  const playTrack = useCallback((track: Track, nextQueue?: Track[]) => { void start(track, nextQueue); }, [start]);
   const nextTrack = useCallback(() => {
-    if (queue.length === 0) return;
-    const idx = queue.findIndex((t) => t.id === currentTrack.id);
-    const nextIdx = isShuffle
-      ? Math.floor(Math.random() * queue.length)
-      : idx === -1
-      ? 0
-      : (idx + 1) % queue.length;
-    void startTrack(queue[nextIdx]);
-  }, [queue, currentTrack.id, isShuffle, startTrack]);
-
-  const prevTrack = useCallback(() => {
-    if (queue.length === 0) return;
-    const idx = queue.findIndex((t) => t.id === currentTrack.id);
-    const prevIdx = idx <= 0 ? queue.length - 1 : (idx - 1) % queue.length;
-    void startTrack(queue[prevIdx]);
-  }, [queue, currentTrack.id, startTrack]);
-
-  const togglePlayPause = useCallback(() => {
-    if (hasRealAudio) {
-      const player = playerRef.current;
-      if (!player) return;
-      if (audioStatus.playing) {
-        player.pause();
-      } else {
-        player.play();
-      }
-    } else {
-      setIsPlayingDemo((prev) => !prev);
+    if (!queue.length) return;
+    const index = queue.findIndex((t) => t.id === currentTrack.id);
+    if (isShuffle && queue.length > 1) {
+      const alternatives = queue.filter((t) => t.id !== currentTrack.id);
+      void start(alternatives[Math.floor(Math.random() * alternatives.length)]); return;
     }
-  }, [hasRealAudio, audioStatus.playing]);
-
-  const seekToRatio = useCallback(
-    (ratio: number) => {
-      if (
-        !Number.isFinite(ratio) ||
-        !Number.isFinite(durationSeconds) ||
-        durationSeconds <= 0
-      ) {
-        return;
+    if (index + 1 < queue.length) void start(queue[index + 1]);
+    else if (repeatMode === "all") void start(queue[0]);
+  }, [queue, currentTrack.id, isShuffle, repeatMode, start]);
+  const prevTrack = useCallback(() => {
+    if (status.currentTime > 3 && loadedTrack.current === currentTrack.id) { void playerRef.current?.seekTo(0); return; }
+    const index = queue.findIndex((t) => t.id === currentTrack.id);
+    if (index > 0) void start(queue[index - 1]);
+    else if (repeatMode === "all" && queue.length > 1) void start(queue[queue.length - 1]);
+    else if (loadedTrack.current === currentTrack.id) void playerRef.current?.seekTo(0);
+  }, [queue, currentTrack.id, status.currentTime, repeatMode, start]);
+  const togglePlayPause = useCallback(() => {
+    if (!hasTrack || isLoading) return;
+    if (status.playing && loadedTrack.current === currentTrack.id && !status.error && !playbackError) { pausePlayback(); return; }
+    if (loadedTrack.current !== currentTrack.id || status.error || playbackError) { void start(currentTrack); return; }
+    const player = playerRef.current;
+    if (!player) return;
+    if (status.finished || (status.duration > 0 && status.currentTime >= status.duration - 0.2)) {
+      finishHandled.current = false;
+      void player.seekTo(0).then(() => player.play()).catch(() => void start(currentTrack));
+    } else player.play();
+  }, [hasTrack, isLoading, status, playbackError, currentTrack, start, pausePlayback]);
+  const seekToRatio = useCallback((ratio: number) => {
+    if (loadedTrack.current !== currentTrack.id || !Number.isFinite(ratio) || status.duration <= 0) return;
+    void playerRef.current?.seekTo(Math.max(0, Math.min(1, ratio)) * status.duration);
+  }, [currentTrack.id, status.duration]);
+  useEffect(() => {
+    if (status.playing && loadedTrack.current === currentTrack.id && recordedTrack.current !== currentTrack.id) {
+      recordedTrack.current = currentTrack.id; recordPlayed(currentTrack);
+    }
+  }, [status.playing, currentTrack, recordPlayed]);
+  useEffect(() => {
+    if (!status.finished) { finishHandled.current = false; return; }
+    if (isLoading || !hasTrack || loadedTrack.current !== currentTrack.id || finishHandled.current) return;
+    const timer = setTimeout(() => {
+      if (finishHandled.current || loadedTrack.current !== currentTrack.id) return;
+      finishHandled.current = true;
+      if (sleepTimer === "Track" || (deadline.current !== null && Date.now() >= deadline.current)) {
+        pausePlayback(); deadline.current = null; setSleep("Off"); return;
       }
-      const clamped = Math.max(0, Math.min(1, ratio));
-      const target = clamped * durationSeconds;
-      if (!Number.isFinite(target) || target < 0) return;
-      if (hasRealAudio) {
-        const player = playerRef.current;
-        if (!player) return;
-        const maxDuration =
-          Number.isFinite(audioStatus.duration) && audioStatus.duration > 0
-            ? audioStatus.duration
-            : durationSeconds;
-        const safeTarget = Math.min(target, maxDuration);
-        if (Number.isFinite(safeTarget) && safeTarget >= 0) {
-          void player.seekTo(safeTarget);
-        }
-      } else {
-        setDemoElapsed(Math.round(target));
-      }
-    },
-    [durationSeconds, hasRealAudio, audioStatus.duration]
-  );
-
-  const value = useMemo<PlayerContextValue>(
-    () => ({
-      queue,
-      currentTrack,
-      isPlaying,
-      isLoading,
-      playbackError,
-      progress,
-      elapsedSeconds,
-      durationSeconds,
-      isShuffle,
-      repeatMode,
-      sleepTimer,
-      isCurrentFavorite: Boolean(favoriteIds[currentTrack.id]),
-      playTrack: (track: Track, nextQueue?: Track[]) => {
-        void startTrack(track, nextQueue);
-      },
-      togglePlayPause,
-      nextTrack,
-      prevTrack,
-      seekToRatio,
-      toggleShuffle: () => setIsShuffle((prev) => !prev),
-      cycleRepeatMode: () =>
-        setRepeatMode((prev) =>
-          prev === "off" ? "all" : prev === "all" ? "one" : "off"
-        ),
-      toggleFavorite: () =>
-        setFavoriteIds((prev) => ({
-          ...prev,
-          [currentTrack.id]: !prev[currentTrack.id],
-        })),
-      setSleepTimer,
-    }),
-    [
-      queue,
-      currentTrack,
-      isPlaying,
-      isLoading,
-      playbackError,
-      progress,
-      elapsedSeconds,
-      durationSeconds,
-      isShuffle,
-      repeatMode,
-      sleepTimer,
-      favoriteIds,
-      startTrack,
-      togglePlayPause,
-      nextTrack,
-      prevTrack,
-      seekToRatio,
-    ]
-  );
-
-  return (
-    <PlayerContext.Provider value={value}>
-      {canMountAudio && (
-        <AudioPlayerBridge
-          playerRef={playerRef}
-          onStatus={handleAudioStatus}
-        />
-      )}
-      {children}
-    </PlayerContext.Provider>
-  );
+      if (repeatMode === "one") { void start(currentTrack); return; }
+      nextTrack();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [status.finished, isLoading, hasTrack, currentTrack, sleepTimer, repeatMode, nextTrack, start, pausePlayback]);
+  useEffect(() => {
+    if (!hasTrack || isLoading || playbackError || status.error || !status.buffering || loadedTrack.current !== currentTrack.id) return;
+    const timer = setTimeout(() => {
+      pausePlayback(); loadedTrack.current = null; setLoadedId(null);
+      setError("Audio timed out. Tap Play to request a fresh stream.");
+    }, 25000);
+    return () => clearTimeout(timer);
+  }, [hasTrack, isLoading, playbackError, status.error, status.buffering, currentTrack.id, pausePlayback]);
+  const setSleepTimer = useCallback((option: SleepTimerOption) => {
+    deadline.current = option.endsWith("m") ? Date.now() + parseInt(option, 10) * 60000 : null;
+    setSleep(option);
+  }, []);
+  useEffect(() => {
+    if (!sleepTimer.endsWith("m")) return;
+    const expire = () => { if (deadline.current !== null && Date.now() >= deadline.current) {
+      pausePlayback(); deadline.current = null; setSleep("Off");
+    }};
+    const timer = setTimeout(expire, Math.max(0, (deadline.current ?? Date.now()) - Date.now()));
+    const listener = AppState.addEventListener("change", (state) => { if (state === "active") expire(); });
+    return () => { clearTimeout(timer); listener.remove(); };
+  }, [sleepTimer, pausePlayback]);
+  const playNext = useCallback((track: Track) => {
+    if (!isAudioTrack(track) || track.id === currentTrack.id) return;
+    setQueue((old) => {
+      const remaining = old.filter((t) => t.id !== track.id);
+      const index = remaining.findIndex((t) => t.id === currentTrack.id);
+      remaining.splice(index + 1, 0, toQueueTrack(track));
+      return remaining;
+    });
+  }, [currentTrack.id]);
+  const addToQueue = useCallback((track: Track) => {
+    if (isAudioTrack(track)) setQueue((old) => old.some((t) => t.id === track.id) ? old : [...old, toQueueTrack(track)]);
+  }, []);
+  const removeFromQueue = useCallback((id: string) => {
+    if (id !== currentTrack.id) setQueue((old) => old.filter((t) => t.id !== id));
+  }, [currentTrack.id]);
+  const sourceActive = loadedId === currentTrack.id;
+  const durationSeconds = sourceActive && status.duration > 0 ? status.duration : currentTrack.durationSeconds;
+  const elapsedSeconds = sourceActive ? status.currentTime : 0;
+  const value = useMemo<PlayerContextValue>(() => ({
+    queue, currentTrack, hasTrack, isPlaying: sourceActive && status.playing, isLoading: isLoading || (sourceActive && status.buffering && !status.error && !playbackError),
+    playbackError: playbackError ?? (sourceActive ? status.error : null), progress: durationSeconds > 0 ? Math.max(0, Math.min(1, elapsedSeconds / durationSeconds)) : 0,
+    elapsedSeconds, durationSeconds, isShuffle, repeatMode, sleepTimer, isCurrentFavorite: favorites.some((t) => t.id === currentTrack.id),
+    playTrack, togglePlayPause, pausePlayback, nextTrack, prevTrack, seekToRatio, toggleShuffle: () => setShuffle((s) => !s),
+    cycleRepeatMode: () => setRepeat((s) => s === "off" ? "all" : s === "all" ? "one" : "off"),
+    toggleFavorite: () => saveFavorite(currentTrack), setSleepTimer, playNext, addToQueue, removeFromQueue,
+  }), [queue, currentTrack, hasTrack, sourceActive, status, isLoading, playbackError, durationSeconds, elapsedSeconds, isShuffle, repeatMode,
+    sleepTimer, favorites, playTrack, togglePlayPause, pausePlayback, nextTrack, prevTrack, seekToRatio, saveFavorite, setSleepTimer, playNext, addToQueue, removeFromQueue]);
+  return <PlayerContext.Provider value={value}>{(Platform.OS !== "web" || client) && <AudioBridge playerRef={playerRef} onStatus={onStatus} />}{children}</PlayerContext.Provider>;
 }
-
-export function usePlayer(): PlayerContextValue {
-  const ctx = useContext(PlayerContext);
-  if (!ctx) {
-    throw new Error("usePlayer must be used within a PlayerProvider");
-  }
-  return ctx;
-}
+export function usePlayer() { const value = useContext(PlayerContext); if (!value) throw new Error("PlayerProvider required"); return value; }

@@ -1,4 +1,3 @@
-import { Platform } from "react-native";
 import { z } from "zod";
 import { TrackSchema, type Track } from "@/data/home";
 
@@ -17,7 +16,7 @@ const SearchResponse = z.object({
 const StreamResponse = z.object({ id: z.string(), provider: Provider, audio_url: HttpUrl });
 
 const BASE_URL = (process.env.EXPO_PUBLIC_MUSIC_API_URL ||
-  (Platform.OS === "android" ? "http://10.0.2.2:8001" : "http://localhost:8001")).replace(/\/$/, "");
+  "https://music-player-backend-psi.vercel.app").replace(/\/$/, "");
 
 async function request(path: string, signal?: AbortSignal) {
   const controller = new AbortController();
@@ -27,7 +26,10 @@ async function request(path: string, signal?: AbortSignal) {
   const timer = setTimeout(cancel, 28000);
   try {
     const response = await fetch(BASE_URL + path, { signal: controller.signal });
-    if (!response.ok) throw new Error(`Music API returned ${response.status}`);
+    if (!response.ok) {
+      const body = await response.json().catch(() => null);
+      throw new Error(typeof body?.detail === "string" ? body.detail : `Music API returned ${response.status}`);
+    }
     return await response.json();
   } finally {
     clearTimeout(timer);

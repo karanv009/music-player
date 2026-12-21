@@ -81,7 +81,7 @@ export function SearchResultsView({
                         </Text>
                       </View>
                       <Text style={styles.artist} numberOfLines={1}>
-                        {track.artist}{track.provider ? ` · ${PROVIDER_LABELS[track.provider]}` : ""}
+                        {track.artist}{track.provider === "youtube" ? " · Watch video" : track.provider ? ` · ${PROVIDER_LABELS[track.provider]}` : ""}
                       </Text>
                     </View>
                   </Pressable>
