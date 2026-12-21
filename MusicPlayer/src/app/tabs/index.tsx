@@ -1,5 +1,7 @@
 import React, { useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { router } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -11,13 +13,13 @@ import { RecommendedSongsList } from "@/components/home/RecommendedSongsList";
 import { TrendingSection } from "@/components/home/TrendingSection";
 import { usePlayer } from "@/context/PlayerContext";
 import { HOME_FEED } from "@/data/home";
-import { colors, spacing } from "@/theme/tokens";
+import { colors, radii, spacing, typography } from "@/theme/tokens";
 
 export default function HomeScreen() {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>(
     HOME_FEED.categories[0].id
   );
-  const { playTrack } = usePlayer();
+  const { playTrack, isPlaying, isLoading, togglePlayPause } = usePlayer();
 
   return (
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
@@ -52,6 +54,23 @@ export default function HomeScreen() {
             selectedId={selectedCategoryId}
             onSelect={setSelectedCategoryId}
           />
+
+          <Pressable
+            accessibilityRole="button"
+            disabled={isLoading}
+            onPress={() => {
+              if (isPlaying) togglePlayPause();
+              router.push("/video-test");
+            }}
+            style={({ pressed }) => [
+              styles.videoButton,
+              (pressed || isLoading) && { opacity: 0.65 },
+            ]}
+          >
+            <Ionicons name="logo-youtube" size={22} color={colors.primary} />
+            <Text style={styles.videoButtonText}>Test YouTube Player</Text>
+            <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceVariant} />
+          </Pressable>
 
           <RecentlyPlayedGrid
             tracks={HOME_FEED.recentlyPlayed}
@@ -93,6 +112,20 @@ const styles = StyleSheet.create({
     height: 320,
   },
   scrollView: {
+    flex: 1,
+  },
+  videoButton: {
+    marginHorizontal: spacing.pageMargin,
+    padding: spacing.gutterLg,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.gutterMd,
+    backgroundColor: colors.primaryContainer,
+    borderRadius: radii.md,
+  },
+  videoButtonText: {
+    ...typography.titleMd,
+    color: colors.onPrimaryContainer,
     flex: 1,
   },
   scrollContent: {

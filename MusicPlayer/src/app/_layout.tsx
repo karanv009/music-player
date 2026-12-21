@@ -8,6 +8,7 @@ export default function RootLayout() {
       <PlayerProvider>
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Screen name="tabs" />
+          <Stack.Screen name="video-test" />
 
           <Stack.Screen
             name="player"
