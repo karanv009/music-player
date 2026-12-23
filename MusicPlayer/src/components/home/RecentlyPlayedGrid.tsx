@@ -34,7 +34,7 @@ export function RecentlyPlayedGrid({
               resizeMode="cover"
             />
             <View style={styles.textColumn}>
-              <Text style={styles.title} numberOfLines={2}>
+              <Text style={styles.title} numberOfLines={1}>
                 {track.title}
               </Text>
               <Text style={styles.artist} numberOfLines={1}>
@@ -57,43 +57,13 @@ const styles = StyleSheet.create({
     ...typography.headlineMd,
     color: colors.onSurface,
   },
-  grid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.gutterSm,
-  },
-  card: {
-    width: "48.8%",
-    flexGrow: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.gutterSm,
-    padding: spacing.gutterXs,
-    paddingRight: spacing.gutterSm,
-    borderRadius: radii.md,
-    backgroundColor: colors.surfaceContainerLow,
-    borderWidth: 1,
-    borderColor: colors.outlineVariant,
-  },
+  grid: { gap: 6 },
+  card: { flexDirection:"row", alignItems:"center", minHeight:68, gap:13, paddingVertical:3 },
   cardPressed: {
     backgroundColor: colors.surfaceContainer,
   },
-  artwork: {
-    width: 48,
-    height: 48,
-    borderRadius: radii.default,
-  },
-  textColumn: {
-    flex: 1,
-    minWidth: 0,
-  },
-  title: {
-    ...typography.titleSm,
-    lineHeight: 17,
-    color: colors.onSurface,
-  },
-  artist: {
-    ...typography.bodySm,
-    color: colors.onSurfaceVariant,
-  },
+  artwork: { width:62, height:62, borderRadius:12 },
+  textColumn: { flex:1, minWidth:0, gap:3 },
+  title: { ...typography.titleMd, fontSize:18, lineHeight:24, fontWeight:"700", flexShrink:1, color:colors.onSurface },
+  artist: { ...typography.bodyMd, fontSize:14, lineHeight:20, color:colors.onSurfaceVariant },
 });

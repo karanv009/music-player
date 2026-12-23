@@ -86,54 +86,18 @@ const styles = StyleSheet.create({
     ...typography.headlineMd,
     color: colors.onSurface,
   },
-  listContainer: {
-    borderRadius: radii.lg,
-    backgroundColor: colors.surfaceContainerLow,
-    paddingHorizontal: spacing.gutterSm,
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing.gutterMd,
-    paddingVertical: spacing.gutterSm,
-  },
-  rowDivider: {
-    borderBottomWidth: 1,
-    borderBottomColor: colors.outlineVariant,
-  },
-  trackButton: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.gutterMd,
-  },
+  listContainer: { gap:6 },
+  row: { flexDirection:"row", alignItems:"center", minHeight:68, gap:4, paddingVertical:3 },
+  rowDivider: { borderBottomWidth:0 },
+  trackButton: { flex:1, minWidth:0, flexDirection:"row", alignItems:"center", gap:13 },
   rowPressed: {
     opacity: 0.85,
   },
-  artwork: {
-    width: 48,
-    height: 48,
-    borderRadius: radii.default,
-  },
-  textColumn: {
-    flex: 1,
-    minWidth: 0,
-  },
-  title: {
-    ...typography.titleSm,
-    color: colors.onSurface,
-  },
-  artist: {
-    ...typography.bodySm,
-    color: colors.onSurfaceVariant,
-  },
-  trailing: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.gutterSm,
-  },
+  artwork: { width:62, height:62, borderRadius:12 },
+  textColumn: { flex:1, minWidth:0, gap:3 },
+  title: { ...typography.titleMd, fontSize:18, lineHeight:24, fontWeight:"700", flexShrink:1, color:colors.onSurface },
+  artist: { ...typography.bodyMd, fontSize:14, lineHeight:20, color:colors.onSurfaceVariant },
+  trailing: { flexDirection:"row", alignItems:"center", gap:2 },
   duration: {
     ...typography.monoSm,
     color: colors.onSurfaceVariant,

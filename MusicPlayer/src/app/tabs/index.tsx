@@ -1,149 +1,105 @@
-import React, { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { router } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
-import { StatusBar } from "expo-status-bar";
+import PlaylistPage from "@/components/PlaylistPage";
+// music-player smooth rows v1
+import React, { useEffect, useRef, useState } from "react";
+import { Animated, Image, Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { AlbumsPlaylistsSection } from "@/components/home/AlbumsPlaylistsSection";
-import { CategoryFilterBar } from "@/components/home/CategoryFilterBar";
-import { HomeHeader } from "@/components/home/HomeHeader";
-import { RecentlyPlayedGrid } from "@/components/home/RecentlyPlayedGrid";
-import { RecommendedSongsList } from "@/components/home/RecommendedSongsList";
-import { useLibrary } from "@/context/LibraryContext";
-import { TrackActionsSheet } from "@/components/TrackActionsSheet";
-import { searchMusic } from "@/services/musicApi";
-import type { Track } from "@/data/home";
-import { usePlayer } from "@/context/PlayerContext";
+import { LinearGradient } from "expo-linear-gradient";
+import { Ionicons } from "@expo/vector-icons";
+import { router, useLocalSearchParams } from "expo-router";
+import { colors, typography } from "@/theme/tokens";
 import { HOME_FEED } from "@/data/home";
-import { colors, radii, spacing, typography } from "@/theme/tokens";
+import FeedSource from "@/components/SwipeHomeFeed";
+import LibrarySource from "@/components/SwipeLibraryPage";
 
-export default function HomeScreen() {
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string>(
-    HOME_FEED.categories[0].id
-  );
-  const { playTrack } = usePlayer();
-  const { recent, playlists, storageError } = useLibrary();
-  const [songs, setSongs] = useState<Track[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [options, setOptions] = useState<Track | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => {
-      setLoading(true); setError(""); setSongs([]);
-      const genre = HOME_FEED.categories.find((c) => c.id === selectedCategoryId)?.label;
-      void searchMusic(selectedCategoryId === "all" ? "acoustic" : genre ?? "music", controller.signal)
-        .then(({ tracks }) => { if (!controller.signal.aborted) setSongs(tracks.filter((t) => t.provider !== "youtube")); })
-        .catch(() => { if (!controller.signal.aborted) setError("Could not load discovery. Try Search."); })
-        .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    }, 0);
-    return () => { clearTimeout(timer); controller.abort(); };
-  }, [selectedCategoryId]);
-
-  return (
-    <SafeAreaView style={styles.safeArea} edges={["top"]}>
-      <StatusBar style="light" />
-
-      <View style={styles.container}>
-        <LinearGradient
-          pointerEvents="none"
-          colors={[
-            colors.ambientGlowTop,
-            colors.ambientGlowMid,
-            colors.ambientGlowEnd,
-          ]}
-          locations={[0, 0.45, 0.75]}
-          start={{ x: 0.22, y: 0 }}
-          end={{ x: 0.5, y: 1 }}
-          style={styles.ambientGlow}
-        />
-
-        <ScrollView
-          style={styles.scrollView}
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-        >
-          <HomeHeader
-            greeting={HOME_FEED.greeting}
-            avatarSource={HOME_FEED.profileAvatar}
-            onPressSettings={() => router.push("/settings")}
-            onPressProfile={() => router.push("/tabs/library")}
-          />
-
-          <CategoryFilterBar
-            categories={HOME_FEED.categories}
-            selectedId={selectedCategoryId}
-            onSelect={setSelectedCategoryId}
-          />
-
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.push("/videos")}
-            style={({ pressed }) => [
-              styles.videoButton,
-              pressed && { opacity: 0.65 },
-            ]}
-          >
-            <Ionicons name="logo-youtube" size={22} color={colors.primary} />
-            <Text style={styles.videoButtonText}>YouTube videos</Text>
-            <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceVariant} />
-          </Pressable>
-
-          {storageError && <Text style={styles.message}>{storageError}</Text>}
-          {recent.length ? <RecentlyPlayedGrid tracks={recent.slice(0, 6)} onSelectTrack={(track) => playTrack(track, recent)} /> :
-            <View><Text style={styles.heading}>Recently played</Text><Text style={styles.message}>Songs you play will appear here.</Text></View>}
-          {loading ? <ActivityIndicator color={colors.primary} /> : error || !songs.length ?
-            <Text style={styles.message}>{error || "No audio recommendations for this category."}</Text> :
-            <RecommendedSongsList tracks={songs} onSelectTrack={(track) => playTrack(track, songs)} onPressMore={setOptions} />}
-          {playlists.length ? <AlbumsPlaylistsSection items={playlists.map((p) => ({ id: p.id, title: p.name, subtitle: p.tracks.length + " songs", artwork: p.tracks[0]?.artwork ?? require("@/assets/images/stitch/artwork_2.jpg") }))}
-            onSelectItem={(item) => router.push({ pathname: "/tabs/library", params: { playlistId: item.id } })} /> :
-            <Pressable onPress={() => router.push("/tabs/library")}><Text style={styles.heading}>Your playlists</Text><Text style={styles.message}>Create your first playlist in Library.</Text></Pressable>}
-        </ScrollView>
-      </View>
-      <TrackActionsSheet track={options} onClose={() => setOptions(null)} />
-    </SafeAreaView>
-  );
+const HomeFeed = React.memo(FeedSource);
+const LibraryPage = React.memo(LibrarySource);
+const pages = ["home","downloads","playlists","favorites"] as const;
+const labels = ["Home","Downloads","Playlists","Favourites"];
+export default function MainPager() {
+  const {section,playlistId,request} = useLocalSearchParams<{section?:string;playlistId?:string;request?:string}>();
+  const { width: windowWidth } = useWindowDimensions();
+  const [width,setWidth] = useState(windowWidth);
+  const [index,setIndex] = useState(0);
+  const [opened,setOpened] = useState<string | undefined>();
+  const scroll = useRef<React.ComponentRef<typeof Animated.ScrollView>>(null);
+  const x = useRef(new Animated.Value(0)).current;
+  const current = useRef(0);
+  const requested = useRef<number | null>(null);
+  const select = React.useCallback((i:number, animate=true) => {
+    Keyboard.dismiss();
+    current.current=i;
+    setIndex(i);
+    requested.current=animate ? i : null;
+    scroll.current?.scrollTo({x:i*width,animated:animate});
+    if (!animate) x.setValue(i*width);
+  },[width,x]);
+  const showPlaylist = React.useCallback((id?:string)=>{setOpened(id);select(2)},[select]);
+  useEffect(()=>{
+    const target=current.current*width;
+    x.setValue(target);
+    scroll.current?.scrollTo({x:target,animated:false});
+  },[width,x]);
+  useEffect(()=>{
+    if (!request && !section && !playlistId) return;
+    const target=playlistId ? 2 : pages.findIndex(p=>p===section);
+    setOpened(playlistId || undefined);
+    current.current=target<0?1:target;
+    setIndex(current.current);
+    requested.current=null;
+    const pos=current.current*width;
+    x.setValue(pos);
+    scroll.current?.scrollTo({x:pos,animated:false});
+    router.setParams({section:"",playlistId:"",request:""});
+  },[section,playlistId,request,width,x]);
+  const slot=(width-24)/4;
+  const translateX=x.interpolate({inputRange:[0,Math.max(1,width)*3],outputRange:[0,slot*3],extrapolate:"clamp"});
+  return <SafeAreaView edges={["top"]} style={s.root} onLayout={e=>{
+    const w=e.nativeEvent.layout.width; if(w>0 && w!==width)setWidth(w);
+  }}>
+    <LinearGradient pointerEvents="none" colors={[colors.ambientGlowTop,colors.surface]} style={s.glow}/>
+    <View style={s.header}>
+      <Text style={s.greeting} numberOfLines={1} adjustsFontSizeToFit>{HOME_FEED.greeting}</Text>
+      <Pressable accessibilityLabel="Search" accessibilityRole="button" style={s.action} onPress={()=>router.push("/tabs/search")}>
+        <Ionicons name="search-outline" size={23} color={colors.onSurface}/>
+      </Pressable>
+      <Pressable accessibilityLabel="Settings" accessibilityRole="button" style={s.action} onPress={()=>router.push("/settings")}>
+        <Ionicons name="settings-outline" size={22} color={colors.onSurface}/>
+      </Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Open downloads" style={s.action} onPress={()=>select(1)}><Image source={HOME_FEED.profileAvatar} style={{width:40,height:40,borderRadius:20}}/></Pressable>
+    </View>
+    <View style={s.strip}>
+      <Animated.View pointerEvents="none" style={[s.pill,{width:slot,transform:[{translateX}]}]}/>
+      {labels.map((label,i)=><Pressable accessibilityRole="tab" accessibilityState={{selected:index===i}} key={label} style={s.tab}
+        onPress={()=>{if(i===2)setOpened(undefined);select(i)}}>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={[s.label,index===i && s.active]}>{label}</Text>
+      </Pressable>)}
+    </View>
+    <Animated.ScrollView ref={scroll} horizontal pagingEnabled directionalLockEnabled
+      showsHorizontalScrollIndicator={false} style={{flex:1}} scrollEventThrottle={16} bounces={false}
+      keyboardShouldPersistTaps="handled" onScrollBeginDrag={()=>{requested.current=null;Keyboard.dismiss()}}
+      onScroll={Animated.event([{nativeEvent:{contentOffset:{x}}}],{useNativeDriver:true})}
+      onMomentumScrollEnd={e=>{
+        const i=Math.min(3,Math.max(0,Math.round(e.nativeEvent.contentOffset.x/width)));
+        if(requested.current!==null && requested.current!==i)return;
+        requested.current=null;current.current=i;setIndex(i);
+      }}>
+      <View style={{width}}><HomeFeed openPlaylist={showPlaylist}/></View>
+      {(["downloads","playlists","favorites"] as const).map((tab,i)=>
+        <View key={tab} style={{width}}>
+          {tab==="playlists" ? <PlaylistPage active={index===2} playlistId={opened} openPlaylist={setOpened}/> : <LibraryPage tab={tab} playlistId={undefined} openPlaylist={setOpened}/>}
+        </View>)}
+    </Animated.ScrollView>
+  </SafeAreaView>;
 }
-
-const styles = StyleSheet.create({
-  message: { ...typography.bodyMd, color: colors.onSurfaceVariant, marginHorizontal: spacing.pageMargin, marginTop: 8 },
-  heading: { ...typography.headlineMd, color: colors.onSurface, marginHorizontal: spacing.pageMargin },
-  safeArea: {
-    flex: 1,
-    backgroundColor: colors.surface,
-  },
-  container: {
-    flex: 1,
-    backgroundColor: colors.surface,
-  },
-  ambientGlow: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 320,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  videoButton: {
-    marginHorizontal: spacing.pageMargin,
-    padding: spacing.gutterLg,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.gutterMd,
-    backgroundColor: colors.primaryContainer,
-    borderRadius: radii.md,
-  },
-  videoButtonText: {
-    ...typography.titleMd,
-    color: colors.onPrimaryContainer,
-    flex: 1,
-  },
-  scrollContent: {
-    paddingTop: spacing.gutterXl,
-    paddingBottom: 168,
-    gap: spacing.section,
-  },
+const s=StyleSheet.create({
+  root:{flex:1,backgroundColor:colors.surface},
+  glow:{position:"absolute",top:0,left:0,right:0,height:205},
+  header:{flexDirection:"row",alignItems:"center",paddingHorizontal:16,paddingTop:9,paddingBottom:12,gap:6},
+  greeting:{...typography.displayLgMobile,flex:1,color:colors.onSurface},
+  action:{width:44,height:44,borderRadius:22,alignItems:"center",justifyContent:"center",backgroundColor:colors.surfaceContainer},
+  strip:{marginHorizontal:12,marginBottom:6,flexDirection:"row",backgroundColor:colors.surfaceContainer,borderRadius:24,height:46},
+  pill:{position:"absolute",left:0,top:2,bottom:2,borderRadius:22,backgroundColor:colors.primaryContainer},
+  tab:{flex:1,alignItems:"center",justifyContent:"center",paddingHorizontal:4},
+  label:{fontSize:14,fontWeight:"600",color:colors.onSurfaceVariant},
+  active:{color:colors.onPrimaryContainer,fontWeight:"700"},
 });

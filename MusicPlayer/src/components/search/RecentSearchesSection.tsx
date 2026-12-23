@@ -130,49 +130,17 @@ const styles = StyleSheet.create({
     color: colors.onSurfaceVariant,
     paddingVertical: spacing.gutterMd,
   },
-  listContainer: {
-    borderRadius: radii.lg,
-    backgroundColor: colors.surfaceContainerLow,
-    paddingHorizontal: spacing.gutterSm,
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing.gutterMd,
-    paddingVertical: spacing.gutterSm,
-  },
-  rowDivider: {
-    borderBottomWidth: 1,
-    borderBottomColor: colors.outlineVariant,
-  },
-  itemButton: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.gutterMd,
-  },
-  artwork: {
-    width: 44,
-    height: 44,
-    borderRadius: radii.default,
-  },
+  listContainer: { gap:6 },
+  row: { flexDirection:"row", alignItems:"center", minHeight:68, gap:4, paddingVertical:3 },
+  rowDivider: { borderBottomWidth:0 },
+  itemButton: { flex:1, minWidth:0, flexDirection:"row", alignItems:"center", gap:13 },
+  artwork: { width:62, height:62, borderRadius:12 },
   artworkCircle: {
     borderRadius: radii.full,
   },
-  textColumn: {
-    flex: 1,
-    minWidth: 0,
-  },
-  title: {
-    ...typography.titleSm,
-    color: colors.onSurface,
-  },
-  subtitle: {
-    ...typography.bodySm,
-    color: colors.onSurfaceVariant,
-  },
+  textColumn: { flex:1, minWidth:0, gap:3 },
+  title: { ...typography.titleMd, fontSize:18, lineHeight:24, fontWeight:"700", flexShrink:1, color:colors.onSurface },
+  subtitle: { ...typography.bodyMd, fontSize:14, lineHeight:20, color:colors.onSurfaceVariant },
   removeButton: {
     width: 40,
     height: 40,

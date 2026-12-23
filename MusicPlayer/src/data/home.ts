@@ -12,7 +12,7 @@ export const TrackSchema = z.object({
   artist: z.string().min(1),
   duration: z.string().min(1),
   artwork: ArtworkSourceSchema,
-  provider: z.enum(["youtube", "audius", "jamendo"]).optional(),
+  provider: z.enum(["youtube", "audius", "jamendo", "local"]).optional(),
   providerId: z.string().min(1).optional(),
 });
 

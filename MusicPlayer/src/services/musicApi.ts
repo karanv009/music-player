@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { TrackSchema, type Track } from "@/data/home";
+import { resolveLocalMedia } from "@/services/localMedia";
 
-export const PROVIDER_LABELS = { youtube: "YouTube", audius: "Audius", jamendo: "Jamendo" } as const;
+export const PROVIDER_LABELS = { youtube: "YouTube", audius: "Audius", jamendo: "Jamendo", local: "Local file" } as const;
 const Provider = z.enum(["youtube", "audius", "jamendo"]);
 const HttpUrl = z.string().url().refine((value) => /^https?:\/\//i.test(value));
 const ApiTrack = z.object({
@@ -56,6 +57,7 @@ export async function searchMusic(query: string, signal?: AbortSignal) {
 }
 
 export async function resolveStream(track: Track, signal?: AbortSignal) {
+  if (track.provider === "local") return resolveLocalMedia(track);
   if (!track.provider || !track.providerId) throw new Error("Demo track");
   const data = StreamResponse.parse(await request(
     `/catalog/stream/${track.provider}/${encodeURIComponent(track.providerId)}`, signal

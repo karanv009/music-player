@@ -1,6 +1,6 @@
 import React from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
+
 import { Ionicons } from "@expo/vector-icons";
 import { CategoryFilterBar } from "@/components/home/CategoryFilterBar";
 import type { Category, Track } from "@/data/home";
@@ -107,19 +107,7 @@ export function SearchResultsView({
                 </>
               );
 
-              if (isPlayingTrack) {
-                return (
-                  <LinearGradient
-                    key={track.id}
-                    colors={[colors.activeResultStart, colors.activeResultEnd]}
-                    start={{ x: 0, y: 0.5 }}
-                    end={{ x: 1, y: 0.5 }}
-                    style={[styles.rowCard, styles.rowCardActive]}
-                  >
-                    {rowInner}
-                  </LinearGradient>
-                );
-              }
+              
 
               return (
                 <View key={track.id} style={styles.rowCard}>
@@ -151,65 +139,26 @@ const styles = StyleSheet.create({
     color: colors.onSurfaceVariant,
     paddingVertical: spacing.gutterMd,
   },
-  list: {
-    gap: spacing.gutterSm,
-  },
-  rowCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing.gutterMd,
-    padding: spacing.gutterSm,
-    borderRadius: radii.lg,
-    backgroundColor: colors.surfaceContainerLow,
-    borderWidth: 1,
-    borderColor: colors.outlineVariant,
-  },
-  rowCardActive: {
-    borderColor: colors.primaryContainer,
-    backgroundColor: "transparent",
-  },
-  trackButton: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.gutterMd,
-  },
+  list: { gap:6 },
+  rowCard: { flexDirection:"row", alignItems:"center", minHeight:68, gap:4, paddingVertical:3 },
+  rowCardActive: { backgroundColor:"transparent" },
+  trackButton: { flex:1, minWidth:0, flexDirection:"row", alignItems:"center", gap:13 },
   pressedOpacity: {
     opacity: 0.85,
   },
-  artwork: {
-    width: 48,
-    height: 48,
-    borderRadius: radii.default,
-  },
-  textColumn: {
-    flex: 1,
-    minWidth: 0,
-  },
+  artwork: { width:62, height:62, borderRadius:12 },
+  textColumn: { flex:1, minWidth:0, gap:3 },
   titleRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.gutterXs,
   },
-  title: {
-    ...typography.titleSm,
-    color: colors.onSurface,
-    flexShrink: 1,
-  },
+  title: { ...typography.titleMd, fontSize:18, lineHeight:24, fontWeight:"700", flexShrink:1, color:colors.onSurface },
   titleActive: {
     color: colors.primary,
   },
-  artist: {
-    ...typography.bodySm,
-    color: colors.onSurfaceVariant,
-  },
-  trailing: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.gutterSm,
-  },
+  artist: { ...typography.bodyMd, fontSize:14, lineHeight:20, color:colors.onSurfaceVariant },
+  trailing: { flexDirection:"row", alignItems:"center", gap:2 },
   duration: {
     ...typography.monoSm,
     color: colors.onSurfaceVariant,

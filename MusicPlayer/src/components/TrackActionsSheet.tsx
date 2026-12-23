@@ -1,15 +1,17 @@
 import { useState } from "react";
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useLibrary, isAudioTrack } from "@/context/LibraryContext";
 import { usePlayer } from "@/context/PlayerContext";
 import type { Track } from "@/data/home";
+import { shareVideoLink } from "@/services/shareVideo";
+import { secondsOf } from "@/utils/sourceArtworkMatch";
 import { colors, radii, typography } from "@/theme/tokens";
 
 export function openVideo(track: Track) {
-  if (track.provider === "youtube" && track.providerId) router.push({ pathname: "/videos", params: { videoId: track.providerId, title: track.title } });
+  if (track.provider === "youtube" && track.providerId) router.push({ pathname: "/videos", params: { videoId: track.providerId, title: track.title, artist: track.artist } });
 }
 
 export function Action({ label, icon, onPress, disabled = false }: {
@@ -30,10 +32,15 @@ export function TrackRow({ track, onPress, onMore, onRemove }: { track: Track; o
   </View>;
 }
 
-export function TrackActionsSheet({ track, onClose }: { track: Track | null; onClose: () => void }) {
+export function TrackActionsSheet({ track, onClose, removalAction }: {
+  track: Track | null;
+  onClose: () => void;
+  removalAction?: { label: string; onPress: () => void };
+}) {
   const library = useLibrary();
   const player = usePlayer();
   const [name, setName] = useState("");
+  const [findingArtwork, setFindingArtwork] = useState(false);
   if (!track) return null;
   const close = () => { setName(""); onClose(); };
   const audio = isAudioTrack(track);
@@ -45,6 +52,16 @@ export function TrackActionsSheet({ track, onClose }: { track: Track | null; onC
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 10, padding: 18 }}>
           <Text numberOfLines={2} style={styles.title}>{track.title}</Text>
           <Text style={styles.muted}>{track.artist}</Text>
+          {track.provider === "local" && typeof track.artwork === "number" && <Action
+            icon="image-outline" label={findingArtwork ? "Finding artwork…" : "Find matching artwork"}
+            disabled={findingArtwork} onPress={() => {
+              setFindingArtwork(true);
+              void library.findTrackArtwork(track).then((found) => {
+                if (found) { close(); Alert.alert("Artwork updated", "The matching cover is now saved in your library."); }
+                else Alert.alert("No confident match", "This file has no readable cover and no unique matching source. Keeping the default artwork.");
+              }).catch(() => Alert.alert("Could not find artwork", "Check your connection and device audio access."))
+                .finally(() => setFindingArtwork(false));
+            }} />}
           {audio ? <>
             <Action icon={favorite ? "heart" : "heart-outline"} label={favorite ? "Remove from favorites" : "Add to favorites"} onPress={() => { library.toggleFavorite(track); close(); }} />
             <Action icon="play-skip-forward" label="Play next" onPress={() => { if (!player.hasTrack) player.playTrack(track); else player.playNext(track); close(); }} disabled={player.hasTrack && player.currentTrack.id === track.id} />
@@ -54,6 +71,8 @@ export function TrackActionsSheet({ track, onClose }: { track: Track | null; onC
             <TextInput placeholder="New playlist name" placeholderTextColor={colors.onSurfaceVariant} value={name} onChangeText={setName} maxLength={80} style={styles.input} />
             <Action icon="add" label="Create playlist and add" disabled={!name.trim() || library.playlists.length >= 100} onPress={() => { library.createPlaylist(name, track); close(); }} />
           </> : <Action icon="logo-youtube" label="Watch in YouTube player" onPress={() => { close(); openVideo(track); }} />}
+          {track.provider === "youtube" && <Action icon="share-social-outline" label="Share video link" onPress={() => { void shareVideoLink(track.providerId, { title: track.title, duration: secondsOf(track.duration), artworkUrl: typeof track.artwork === "object" ? track.artwork.uri : undefined }); }} />}
+          {removalAction && <Action icon="trash-outline" label={removalAction.label} onPress={() => { close(); removalAction.onPress(); }} />}
           <Action label="Close" onPress={close} />
         </ScrollView>
       </SafeAreaView>
